@@ -8,7 +8,7 @@ and an iPhone app that puts a GPS head-up display on them.
 | Folder | App | Platform |
 |--------|-----|----------|
 | [`UltraXReal/`](UltraXReal) | **UltraXReal — Cinema Edition**: extended display, mirror, cinema, stereo 3D demo | macOS 13+ |
-| [`GlassesHUD/`](GlassesHUD) | **GlassesHUD**: speed, heading, altitude, roads and route on the glasses | iOS 17+ |
+| [`GlassesHUD/`](GlassesHUD) | **GlassesHUD**: navigation HUD plus a Race mode that compares you with your earlier passes | iOS 17+ |
 
 Both are MIT. Tested on XReal Air 2 Pro.
 
@@ -66,6 +66,10 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed from upstream.
 Plug the glasses into an iPhone with USB-C (iPhone 15 or later). iOS treats them as an external
 display and the app opens its own scene there instead of mirroring the phone.
 
+Two modes, one at a time: **Navigation** and **Race**.
+
+### Navigation
+
 **In the glasses**, on black (= transparent through the lenses):
 
 - Left column: speed, heading with cardinal point, altitude, distance and time to the target, coordinates, clock and GPS accuracy.
@@ -75,6 +79,35 @@ display and the app opens its own scene there instead of mirroring the phone.
 
 **On the phone**: connection and GPS status, a live preview of the HUD, toggles for every element,
 units, heading source, panel size, and a map where a tap sets the target.
+
+### Race
+
+Every pass is logged, and at each point you are compared with what you did there before: current
+speed, the speed on your previous pass, and the slowest and fastest ever recorded at that exact
+point (including the pass in progress). The gap against the previous pass is shown as a signed
+delta — green when you are faster, orange when you are slower.
+
+A pass starts when you pass 3 m/s and ends after six seconds without movement; the pass that just
+ended becomes "previous" for every point it touched.
+
+**Why it never stalls.** The comparison runs once per GPS fix, not per frame, and never touches the
+disk:
+
+- Points live in **separate blocks of about 220 m, one JSON file each**. Only the blocks around you
+  are held in memory, and the ones along your heading are pulled in ~300 m before you reach them, on
+  a background queue. A block that has not arrived yet reports "no data" rather than waiting on it.
+- Inside a block, points are **parallel arrays in local metres**, so a lookup is squared distances
+  over contiguous floats — no trigonometry, no square roots, no per-candidate allocation.
+- Each block carries an **8 x 8 sub-grid**, so a lookup scans only the cells within the match
+  radius: a handful of candidates instead of the whole block.
+- Direction of travel is stored as a **unit vector**, so "same direction as last time" is one dot
+  product rather than angle arithmetic that wraps at 360 degrees. Passes the other way round are
+  separate points.
+- Writes are deferred: samples accumulate in memory, and only changed blocks are encoded — every few
+  seconds and when the app goes to the background.
+
+Measured in a Release build on the simulator: **0.25 us per lookup** with 448 points in the block,
+roughly four million a second against the one a second the app actually needs.
 
 **How it works**
 
@@ -102,6 +135,8 @@ Set your team under Signing & Capabilities, run on a device.
   glasses are connected the app keeps the phone awake and dims its screen to zero instead; it must stay
   in the foreground.
 - Roads and routing need a data connection; only the last fetched area is kept.
+- Race needs a heading to tell one direction of travel from the other, so points are recorded only
+  while the phone has a course or a compass fix.
 
 ---
 
@@ -120,5 +155,6 @@ XREAL and Air 2 Pro are trademarks of their owners; these projects are not affil
 
 **По-русски:** два открытых приложения для очков XReal Air. `UltraXReal/` — программа в строке меню macOS
 с четырьмя режимами: дополнительный дисплей, зеркало, кинотеатр (видео и звук только в очки, двойной стук
-ставит на паузу) и стерео-демо внутри Стоунхенджа. `GlassesHUD/` — приложение для iPhone, которое выводит
-в очки скорость, курс, высоту, дороги вокруг и маршрут пунктиром. Проверено на Air 2 Pro и macOS 26.
+ставит на паузу) и стерео-демо внутри Стоунхенджа. `GlassesHUD/` — приложение для iPhone с двумя режимами: навигация
+(скорость, курс, высота, дороги вокруг и маршрут пунктиром) и Race, который журналирует проезды и
+сверяет текущую скорость с прошлым проездом и с рекордами на этой же точке. Проверено на Air 2 Pro и macOS 26.

@@ -6,11 +6,14 @@ import SwiftUI
 struct HUDView: View {
     @ObservedObject private var model = HUDModel.shared
     @ObservedObject private var route = RouteService.shared
+    @ObservedObject private var race = RaceSession.shared
     @State private var now = Date()
 
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private let hudColor = Color(red: 0.55, green: 1.0, blue: 0.75)
     private let dimColor = Color(red: 0.55, green: 1.0, blue: 0.75).opacity(0.6)
+    private let fasterColor = Color(red: 0.45, green: 1.0, blue: 0.55)
+    private let slowerColor = Color(red: 1.0, green: 0.54, blue: 0.24)
 
     var body: some View {
         GeometryReader { geometry in
@@ -23,13 +26,23 @@ struct HUDView: View {
                 HStack(alignment: .top, spacing: margin) {
                     // Left column: all the readouts
                     VStack(alignment: .leading, spacing: unit * 0.9) {
-                        if model.showSpeed { speedBlock(unit: unit) }
-                        if model.showHeading { headingBlock(unit: unit) }
-                        if model.showAltitude { altitudeBlock(unit: unit) }
-                        if model.showTarget, model.target != nil { targetBlock(unit: unit) }
-                        if model.showCoordinates { coordinatesBlock(unit: unit) }
-                        Spacer(minLength: 0)
-                        if model.showClock { clockBlock(unit: unit) }
+                        switch model.mode {
+                        case .navigation:
+                            if model.showSpeed { speedBlock(unit: unit) }
+                            if model.showHeading { headingBlock(unit: unit) }
+                            if model.showAltitude { altitudeBlock(unit: unit) }
+                            if model.showTarget, model.target != nil { targetBlock(unit: unit) }
+                            if model.showCoordinates { coordinatesBlock(unit: unit) }
+                            Spacer(minLength: 0)
+                            if model.showClock { clockBlock(unit: unit) }
+                        case .race:
+                            speedBlock(unit: unit)
+                            deltaBlock(unit: unit)
+                            previousBlock(unit: unit)
+                            rangeBlock(unit: unit)
+                            Spacer(minLength: 0)
+                            raceStatusBlock(unit: unit)
+                        }
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
 
@@ -143,6 +156,74 @@ struct HUDView: View {
                     .font(.system(size: unit * 0.7, weight: .medium, design: .rounded))
                     .foregroundStyle(dimColor)
             }
+        }
+    }
+
+    // MARK: - Race readouts
+
+    /// How this pass compares with the previous one at this very point.
+    private func deltaBlock(unit: CGFloat) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: unit * 0.3) {
+            if let delta = race.delta {
+                let faster = delta >= 0
+                Image(systemName: faster ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                    .font(.system(size: unit * 1.1, weight: .bold))
+                Text(String(format: "%+.0f", model.speedUnit.convert(Double(delta))))
+                    .font(.system(size: unit * 2.2, weight: .bold, design: .rounded))
+                Text(model.speedUnit.label)
+                    .font(.system(size: unit * 0.8, weight: .medium, design: .rounded))
+                    .foregroundStyle(dimColor)
+            } else {
+                Text("—")
+                    .font(.system(size: unit * 2.2, weight: .bold, design: .rounded))
+                    .foregroundStyle(dimColor)
+            }
+        }
+        .foregroundStyle(race.delta.map { $0 >= 0 ? fasterColor : slowerColor } ?? dimColor)
+    }
+
+    private func previousBlock(unit: CGFloat) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: unit * 0.3) {
+            Text(race.readout.previous.map { String(format: "%.0f", model.speedUnit.convert(Double($0))) } ?? "--")
+                .font(.system(size: unit * 1.6, weight: .semibold, design: .rounded))
+            Text("PREV")
+                .font(.system(size: unit * 0.7, weight: .medium, design: .rounded))
+                .foregroundStyle(dimColor)
+        }
+    }
+
+    /// Fastest and slowest ever recorded at this point.
+    private func rangeBlock(unit: CGFloat) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: unit * 0.3) {
+            Text(race.readout.maximum.map { String(format: "%.0f", model.speedUnit.convert(Double($0))) } ?? "--")
+                .font(.system(size: unit * 1.4, weight: .semibold, design: .rounded))
+            Text("MAX")
+                .font(.system(size: unit * 0.65, weight: .medium, design: .rounded))
+                .foregroundStyle(dimColor)
+            Text(race.readout.minimum.map { String(format: "%.0f", model.speedUnit.convert(Double($0))) } ?? "--")
+                .font(.system(size: unit * 1.4, weight: .semibold, design: .rounded))
+                .padding(.leading, unit * 0.4)
+            Text("MIN")
+                .font(.system(size: unit * 0.65, weight: .medium, design: .rounded))
+                .foregroundStyle(dimColor)
+        }
+    }
+
+    private func raceStatusBlock(unit: CGFloat) -> some View {
+        HStack(spacing: unit * 0.4) {
+            Circle()
+                .fill(race.isRecording ? slowerColor : dimColor)
+                .frame(width: unit * 0.4, height: unit * 0.4)
+            Text(race.isRecording ? "REC" : "IDLE")
+                .font(.system(size: unit * 0.7, weight: .semibold, design: .rounded))
+            if race.passDistance > 0 {
+                Text(Self.formatDistance(race.passDistance))
+                    .font(.system(size: unit * 0.7, weight: .medium, design: .rounded))
+                    .foregroundStyle(dimColor)
+            }
+            Text("\(race.readout.passes)×")
+                .font(.system(size: unit * 0.7, weight: .medium, design: .rounded))
+                .foregroundStyle(dimColor)
         }
     }
 

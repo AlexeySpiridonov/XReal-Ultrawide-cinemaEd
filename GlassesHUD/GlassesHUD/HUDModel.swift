@@ -21,6 +21,18 @@ enum SpeedUnit: String, CaseIterable, Identifiable {
     }
 }
 
+/// What the glasses are showing. One at a time.
+enum HUDMode: String, CaseIterable, Identifiable {
+    case navigation, race
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .navigation: return "Navigation"
+        case .race: return "Race"
+        }
+    }
+}
+
 enum HeadingSource: String, CaseIterable, Identifiable {
     case auto, compass, gps
     var id: String { rawValue }
@@ -48,6 +60,9 @@ final class HUDModel: ObservableObject {
     @Published var roadName: String?
 
     // Settings (persisted)
+    @AppStorage("hudMode") var mode: HUDMode = .navigation {
+        didSet { RaceSession.shared.setEnabled(mode == .race) }
+    }
     @AppStorage("showSpeed") var showSpeed = true
     @AppStorage("showHeading") var showHeading = true
     @AppStorage("showAltitude") var showAltitude = true

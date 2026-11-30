@@ -7,7 +7,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         LocationService.shared.start()
+        RaceSession.shared.setEnabled(HUDModel.shared.mode == .race)
         return true
+    }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        RaceSession.shared.suspend()
     }
 
     func application(_ application: UIApplication,
@@ -34,6 +39,12 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = UIHostingController(rootView: PhoneView())
         window.makeKeyAndVisible()
         self.window = window
+    }
+
+    /// Scene lifecycle, not app lifecycle: with UIScene the app delegate never hears about
+    /// backgrounding. Close the pass and write out any block that changed.
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        RaceSession.shared.suspend()
     }
 }
 

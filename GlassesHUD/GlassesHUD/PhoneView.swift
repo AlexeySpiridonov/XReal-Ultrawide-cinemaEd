@@ -6,11 +6,25 @@ import SwiftUI
 struct PhoneView: View {
     @ObservedObject private var model = HUDModel.shared
     @ObservedObject private var route = RouteService.shared
+    @ObservedObject private var race = RaceSession.shared
+    @State private var storedBlocks: Int?
+    @State private var confirmReset = false
     @State private var cameraPosition: MapCameraPosition = .userLocation(fallback: .automatic)
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Mode", selection: $model.mode) {
+                        ForEach(HUDMode.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text(model.mode == .race
+                         ? "Race logs every pass and compares your speed with what you did here before."
+                         : "Navigation shows heading, altitude and the way to a target.")
+                }
+
                 Section {
                     LabeledContent("Glasses", value: model.glassesConnected ? "Connected" : "Not connected")
                     LabeledContent("Location", value: authorizationText)
@@ -70,6 +84,30 @@ struct PhoneView: View {
                     }
                 }
 
+                if model.mode == .race {
+                    Section {
+                        LabeledContent("Pass") {
+                            Text(race.isRecording ? "recording" : "waiting for movement")
+                                .foregroundStyle(race.isRecording ? .green : .secondary)
+                        }
+                        LabeledContent("Pass distance", value: HUDView.formatDistance(race.passDistance))
+                        LabeledContent("Pass best speed",
+                                       value: String(format: "%.0f %@",
+                                                     model.speedUnit.convert(Double(race.passMaxSpeed)),
+                                                     model.speedUnit.label))
+                        LabeledContent("Passes at this point", value: "\(race.readout.passes)")
+                        LabeledContent("Points in memory", value: "\(race.knownPoints)")
+                        if let storedBlocks {
+                            LabeledContent("Blocks on disk", value: "\(storedBlocks)")
+                        }
+                        Button("Forget all recorded passes", role: .destructive) { confirmReset = true }
+                    } header: {
+                        Text("Race")
+                    } footer: {
+                        Text("Points are kept in separate blocks of about 220 m, one file each. Only the blocks around you and the ones ahead are held in memory, so the comparison never waits on the disk.")
+                    }
+                }
+
                 Section {
                     targetMap
                         .frame(height: 320)
@@ -88,6 +126,20 @@ struct PhoneView: View {
                 }
             }
             .navigationTitle("GlassesHUD")
+            .task(id: model.mode) {
+                guard model.mode == .race else { return }
+                RaceStore.shared.countStoredBlocks { storedBlocks = $0 }
+            }
+            .confirmationDialog("Forget every recorded pass?",
+                                isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Forget everything", role: .destructive) {
+                    race.reset()
+                    storedBlocks = 0
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Every speed recorded on every point is deleted. This cannot be undone.")
+            }
         }
     }
 

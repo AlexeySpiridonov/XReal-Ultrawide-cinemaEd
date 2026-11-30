@@ -59,6 +59,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
             let model = HUDModel.shared
             NavState.shared.ingest(location: last, compass: model.compassHeading, source: model.headingSource)
             model.location = last
+            RaceSession.shared.ingest(location: last, headingDegrees: model.heading)
         }
         updateRoadName(for: last)
     }
